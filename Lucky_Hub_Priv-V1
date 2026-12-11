@@ -1,5 +1,5 @@
 --==================================================
--- LUCKY HUB PRIV (FUSIÓN DEFINITIVA + CAOS PACK)
+-- LUCKY HUB PRIV (FUSIÓN DEFINITIVA COMPLETA)
 -- UI: WindUI | Créditos: Lucky
 --==================================================
 
@@ -45,7 +45,7 @@ local State = {
     ZeroDegreesPos = nil, Noclip = false, InfJump = false, ESP = false,
     ModoFarm = "Normal", AutoEquipWeight = false, Speed = 16, Jump = 50,
     TargetKill = false, TargetPlayer = "",
-    ChaosDamage = false, ChaosHealth = false -- Nuevas variables
+    ChaosDamage = false, ChaosHealth = false
 }
 
 -- === CARGAR WINDUI ===
@@ -404,7 +404,8 @@ local function StartBossFarm()
     end)
 end
 
--- === REBIRTH (SISTEMA MEJORADO) ===
+-- === REBIRTH ===
+local REBIRTH_PACK_PETS = {"Swift Samurai","Omega Overlord","Mythic Boss Pet","Legendary Boss Pet","Rainbow Boss Pet","Zeus Spark","Epic Boss Pet"}
 local function EquipPetsByName(names, count)
     local folder = player:FindFirstChild("petsFolder")
     local r = RS:FindFirstChild("rEvents")
@@ -455,6 +456,16 @@ local function DoRebirthLoop(flagKey, usePacks)
     end)
 end
 
+-- === FAST REBIRTH ===
+local function StartFastRebirth()
+    task.spawn(function()
+        while State.FastRebirth do
+            pcall(function() RS.rEvents.rebirthRemote:InvokeServer("rebirthRequest") end)
+            task.wait(0.05)
+        end
+    end)
+end
+
 -- === UI WINDUI ===
 -- 1. FARM & REPS
 local TabFarm = Window:Tab({ Title = "Farm & Reps", Icon = "dumbbell" })
@@ -487,6 +498,7 @@ end })
 local TabReb = Window:Tab({ Title = "Rebirths", Icon = "refresh-cw" })
 TabReb:Toggle({ Title = "Auto Rebirth Normal (Farm + Renace)", Value = false, Callback = function(e) State.AutoFarmingNormal = e; if e then DoRebirthLoop("AutoFarmingNormal", false) end end })
 TabReb:Toggle({ Title = "Auto Rebirth Packs (Equipa mascotas + Renace)", Value = false, Callback = function(e) State.AutoFarmingRebirth = e; if e then DoRebirthLoop("AutoFarmingRebirth", true) end end })
+TabReb:Toggle({ Title = "Fast Rebirth (Spam Rápido)", Value = false, Callback = function(e) State.FastRebirth = e; if e then StartFastRebirth() end end })
 
 -- 3. BOSSES
 local TabBoss = Window:Tab({ Title = "Bosses", Icon = "swords" })
@@ -514,7 +526,7 @@ TabPets:Toggle({ Title = "Equipar Mascotas de VIDA (Caos)", Value = false, Callb
     if e then State.ChaosDamage = false end
 end })
 
--- 5. COMBATE / KILLS
+-- 5. COMBATE / KILLS (CON TARGET KILL)
 local TabKills = Window:Tab({ Title = "Kills & Brawl", Icon = "skull" })
 TabKills:Toggle({ Title = "Auto Kill Jugadores", Value = false, Callback = function(e) State.AutoKill = e end })
 
