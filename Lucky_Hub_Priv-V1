@@ -37,7 +37,7 @@ local State = {
     AutoSell = { Enabled = false, SelectedPets = {}, KeepOnePerType = false },
     AutoEvo = { Enabled = false, SelectedPets = {}, KeepOneBase = false },
     AutoFarmBoss = false, BossSelection = { Boss1 = true, Boss2 = true, Boss3 = true, Boss4 = true, Boss5 = true, RainbowBoss = true },
-    AutoFarmingNormal = false, AutoFarmingRebirth = false,
+    AutoFarmingNormal = false, AutoFarmingRebirth = false, FastRebirth = false,
     AutoJoinBrawl = false, AutoBrawlKill = false, AutoKill = false, AutoKillWhitelist = {},
     AutoOpenCrystal = false, SelectedCrystal = "",
     AutoBuyPet = false, SelectedPet = "", AutoBuyAura = false, SelectedAura = "",
@@ -226,17 +226,14 @@ local function StartAutoEvo()
     end)
 end
 
--- === AUTO EQUIP PACK DEL CAOS ===
-local CHAOS_DAMAGE_PETS = {"Chaos Dragon", "Chaos Reaper", "Chaos Beast"} -- Ajusta estos nombres a los reales
-local CHAOS_HEALTH_PETS = {"Chaos Guardian", "Chaos Golem", "Chaos Titan"} -- Ajusta estos nombres a los reales
-
-local function EquipSpecificPets(petNames)
+-- === AUTO EQUIP PACK DEL CAOS (INTELIGENTE) ===
+local function EquipChaosPets(mode)
     local folder = player:FindFirstChild("petsFolder")
     local r = RS:FindFirstChild("rEvents")
     local eq = r and r:FindFirstChild("equipPetEvent")
     if not folder or not eq then return end
-    
-    -- Desequipar todo para asegurar
+
+    -- Desequipar todo
     for _, sub in ipairs(folder:GetChildren()) do
         if sub:IsA("Folder") then
             for _, pet in ipairs(sub:GetChildren()) do
@@ -246,29 +243,41 @@ local function EquipSpecificPets(petNames)
     end
     task.wait(0.5)
 
-    -- Equipar las mascotas específicas
-    for _, want in ipairs(petNames) do
-        for _, sub in ipairs(folder:GetChildren()) do
-            if sub:IsA("Folder") then
-                for _, pet in ipairs(sub:GetChildren()) do
-                    if pet.Name == want then
+    -- Buscar y equipar por palabra clave
+    local equippedCount = 0
+    for _, sub in ipairs(folder:GetChildren()) do
+        if sub:IsA("Folder") then
+            for _, pet in ipairs(sub:GetChildren()) do
+                local petName = string.lower(pet.Name)
+                -- Si contiene "chaos" o "caos"
+                if string.find(petName, "chaos") or string.find(petName, "caos") then
+                    -- Filtrar por daño o vida (basado en palabras comunes)
+                    local isDamage = string.find(petName, "damage") or string.find(petName, "reaper") or string.find(petName, "beast") or string.find(petName, "dragon")
+                    local isHealth = string.find(petName, "health") or string.find(petName, "guardian") or string.find(petName, "golem") or string.find(petName, "titan")
+                    
+                    if (mode == "damage" and isDamage) or (mode == "health" and isHealth) then
                         pcall(function() eq:FireServer("equipPet", pet) end)
+                        equippedCount = equippedCount + 1
                         task.wait(0.1)
                     end
                 end
             end
         end
     end
+    
+    if equippedCount == 0 then
+        print("[Pack Caos] No se encontraron mascotas del Pack del Caos para el modo: " .. mode)
+    end
 end
 
 task.spawn(function()
     while true do
         if State.ChaosDamage then
-            EquipSpecificPets(CHAOS_DAMAGE_PETS)
-            task.wait(5)
+            EquipChaosPets("damage")
+            task.wait(10) -- Re-equipar cada 10s para mantener
         elseif State.ChaosHealth then
-            EquipSpecificPets(CHAOS_HEALTH_PETS)
-            task.wait(5)
+            EquipChaosPets("health")
+            task.wait(10)
         else
             task.wait(1)
         end
@@ -526,9 +535,11 @@ TabPets:Toggle({ Title = "Equipar Mascotas de VIDA (Caos)", Value = false, Callb
     if e then State.ChaosDamage = false end
 end })
 
--- 5. COMBATE / KILLS (CON TARGET KILL)
+-- 5. COMBATE / KILLS (CORREGIDO)
 local TabKills = Window:Tab({ Title = "Kills & Brawl", Icon = "skull" })
-TabKills:Toggle({ Title = "Auto Kill Jugadores", Value = false, Callback = function(e) State.AutoKill = e end })
+TabKills:Toggle({ Title = "Auto Kill (Mata a todos)", Value = false, Callback = function(e) State.AutoKill = e end })
+
+TabKills:Label({ Title = "Target Kill (Jugador Específico)" })
 
 local function GetPlayerNames()
     local names = {}
@@ -550,12 +561,15 @@ TabKills:Button({ Title = "Actualizar Lista de Jugadores", Callback = function()
 end })
 TabKills:Toggle({ Title = "Activar Target Kill", Value = false, Callback = function(e) State.TargetKill = e end })
 
-TabKills:Button({ Title = "Whitelist: Agregar TODOS mis amigos", Callback = function()
+TabKills:Label({ Title = "Whitelist (No matar)" })
+TabKills:Button({ Title = "Agregar TODOS mis amigos", Callback = function()
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= player and player:IsFriendsWith(plr.UserId) then State.AutoKillWhitelist[plr.Name] = true end
     end
 end })
-TabKills:Button({ Title = "Whitelist: Limpiar Lista", Callback = function() State.AutoKillWhitelist = {} end })
+TabKills:Button({ Title = "Limpiar Lista", Callback = function() State.AutoKillWhitelist = {} end })
+
+TabKills:Label({ Title = "Brawl" })
 TabKills:Toggle({ Title = "Auto Join Brawl", Value = false, Callback = function(e) State.AutoJoinBrawl = e end })
 TabKills:Toggle({ Title = "Auto Win Brawl", Value = false, Callback = function(e) State.AutoBrawlKill = e end })
 
@@ -621,61 +635,72 @@ player.Idled:Connect(function()
     if State.AntiAFK then VU:CaptureController(); VU:ClickButton2(Vector2.new()) end
 end)
 
--- === LÓGICA DE AUTO KILL ===
+-- === LÓGICA DE AUTO KILL (CORREGIDA) ===
 task.spawn(function()
     while true do
         if State.AutoKill then
             pcall(function()
                 local char = GetCharacter()
                 local hrp = char and char:FindFirstChild("HumanoidRootPart")
-                if hrp then
-                    for _, plr in ipairs(Players:GetPlayers()) do
-                        if plr ~= player and not State.AutoKillWhitelist[plr.Name] and plr.Character then
-                            local thrp = plr.Character:FindFirstChild("HumanoidRootPart")
-                            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-                            if thrp and hum and hum.Health > 0 then
-                                hrp.CFrame = thrp.CFrame * CFrame.new(0, 0, 2)
-                                FirePunch()
-                                break
-                            end
-                        end
-                    end
-                end
-            end)
-        end
-        task.wait(0.1)
-    end
-end)
+                if not hrp then return end
 
--- === LÓGICA DE TARGET KILL ===
-task.spawn(function()
-    while true do
-        if State.TargetKill and State.TargetPlayer ~= "" then
-            pcall(function()
-                local target = Players:FindFirstChild(State.TargetPlayer)
-                if target and target.Character then
-                    local char = GetCharacter()
-                    local hrp = char and char:FindFirstChild("HumanoidRootPart")
-                    local thrp = target.Character:FindFirstChild("HumanoidRootPart")
-                    local hum = target.Character:FindFirstChildOfClass("Humanoid")
-                    if hrp and thrp and hum and hum.Health > 0 then
-                        hrp.CFrame = thrp.CFrame * CFrame.new(0, 0, 2)
-                        FirePunch()
-                        local bp = player:FindFirstChild("Backpack")
-                        local punch = char:FindFirstChild("Punch") or (bp and bp:FindFirstChild("Punch"))
-                        if punch and punch.Parent == bp then
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    if plr ~= player and not State.AutoKillWhitelist[plr.Name] and plr.Character then
+                        local thrp = plr.Character:FindFirstChild("HumanoidRootPart")
+                        local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                        if thrp and hum and hum.Health > 0 then
+                            hrp.CFrame = thrp.CFrame * CFrame.new(0, 0, 2.5)
+                            
+                            local bp = player:FindFirstChild("Backpack")
+                            local punch = char:FindFirstChild("Punch") or (bp and bp:FindFirstChild("Punch"))
                             local myHum = char:FindFirstChildOfClass("Humanoid")
-                            if myHum then myHum:EquipTool(punch) end
-                        end
-                        if punch and punch.Parent == char then
-                            if punch:FindFirstChild("attackTime") then punch.attackTime.Value = 0 end
-                            pcall(function() punch:Activate() end)
+                            if punch and punch.Parent == bp and myHum then myHum:EquipTool(punch) end
+                            
+                            FirePunch()
+                            if punch and punch.Parent == char then
+                                if punch:FindFirstChild("attackTime") then punch.attackTime.Value = 0 end
+                                pcall(function() punch:Activate() end)
+                            end
+                            break
                         end
                     end
                 end
             end)
         end
         task.wait(0.05)
+    end
+end)
+
+-- === LÓGICA DE TARGET KILL (CORREGIDA) ===
+task.spawn(function()
+    while true do
+        if State.TargetKill and State.TargetPlayer ~= "" then
+            pcall(function()
+                local target = Players:FindFirstChild(State.TargetPlayer)
+                if not target or not target.Character then return end
+
+                local char = GetCharacter()
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                local thrp = target.Character:FindFirstChild("HumanoidRootPart")
+                local hum = target.Character:FindFirstChildOfClass("Humanoid")
+
+                if hrp and thrp and hum and hum.Health > 0 then
+                    hrp.CFrame = thrp.CFrame * CFrame.new(0, 0, 2.5)
+                    
+                    local bp = player:FindFirstChild("Backpack")
+                    local punch = char:FindFirstChild("Punch") or (bp and bp:FindFirstChild("Punch"))
+                    local myHum = char:FindFirstChildOfClass("Humanoid")
+                    if punch and punch.Parent == bp and myHum then myHum:EquipTool(punch) end
+                    
+                    FirePunch()
+                    if punch and punch.Parent == char then
+                        if punch:FindFirstChild("attackTime") then punch.attackTime.Value = 0 end
+                        pcall(function() punch:Activate() end)
+                    end
+                end
+            end)
+        end
+        task.wait(0.03)
     end
 end)
 
