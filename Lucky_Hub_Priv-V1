@@ -1,5 +1,5 @@
 --==================================================
--- LUCKY HUB PRIV (FUSIÓN DEFINITIVA COMPLETA)
+-- LUCKY HUB PRIV (FUSIÓN DEFINITIVA + TARGET KILL)
 -- UI: WindUI | Créditos: Lucky
 --==================================================
 
@@ -7,13 +7,11 @@ local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local UIS = game:GetService("UserInputService")
 local VU = game:GetService("VirtualUser")
-local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local Workspace = game:GetService("Workspace")
 local CollectionService = game:GetService("CollectionService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
-local TweenService = game:GetService("TweenService")
 local player = Players.LocalPlayer
 local PlayerGui = player:WaitForChild("PlayerGui")
 
@@ -45,7 +43,8 @@ local State = {
     AutoBuyPet = false, SelectedPet = "", AutoBuyAura = false, SelectedAura = "",
     AutoSpinWheel = false, AntiAFK = false, LockPosition = false, FastTools = false,
     ZeroDegreesPos = nil, Noclip = false, InfJump = false, ESP = false,
-    ModoFarm = "Normal", AutoEquipWeight = false, Speed = 16, Jump = 50
+    ModoFarm = "Normal", AutoEquipWeight = false, Speed = 16, Jump = 50,
+    TargetKill = false, TargetPlayer = ""
 }
 
 -- === CARGAR WINDUI ===
@@ -355,8 +354,7 @@ local function StartBossFarm()
     end)
 end
 
--- === REBIRTH ===
-local REBIRTH_PACK_PETS = {"Swift Samurai","Omega Overlord","Mythic Boss Pet","Legendary Boss Pet","Rainbow Boss Pet","Zeus Spark","Epic Boss Pet"}
+-- === REBIRTH (SISTEMA MEJORADO) ===
 local function EquipPetsByName(names, count)
     local folder = player:FindFirstChild("petsFolder")
     local r = RS:FindFirstChild("rEvents")
@@ -381,25 +379,36 @@ end
 local function DoRebirthLoop(flagKey, usePacks)
     task.spawn(function()
         while State[flagKey] do
-            if usePacks then pcall(function() EquipPetsByName(REBIRTH_PACK_PETS, 12) end) end
-            task.wait(0.5)
+            -- 1. Equipar mascotas si es necesario
+            if usePacks then 
+                pcall(function() EquipPetsByName(REBIRTH_PACK_PETS, 12) end) 
+                task.wait(0.5)
+            end
+            
+            -- 2. Farmear fuerza
             local need = GetRequiredStrength()
             while GetStats().Str < need and State[flagKey] do
-                FireRep(31); task.wait()
+                FireRep(31)
+                task.wait()
             end
+            
             if not State[flagKey] then break end
+            
+            -- 3. Renacer (con reintentos)
+            local attempts = 0
             local before = GetStats().Reb
             repeat
                 pcall(function() RS.rEvents.rebirthRemote:InvokeServer("rebirthRequest") end)
-                task.wait(0.3)
-            until GetStats().Reb > before or not State[flagKey]
+                task.wait(0.5)
+                attempts = attempts + 1
+            until GetStats().Reb > before or not State[flagKey] or attempts > 10
+            
             task.wait(1)
         end
     end)
 end
 
 -- === UI WINDUI ===
-
 -- 1. FARM & REPS
 local TabFarm = Window:Tab({ Title = "Farm & Reps", Icon = "dumbbell" })
 TabFarm:Dropdown({
@@ -450,6 +459,27 @@ TabPets:Toggle({ Title = "AUTO EVO", Value = false, Callback = function(e) if e 
 -- 5. COMBATE / KILLS
 local TabKills = Window:Tab({ Title = "Kills & Brawl", Icon = "skull" })
 TabKills:Toggle({ Title = "Auto Kill Jugadores", Value = false, Callback = function(e) State.AutoKill = e end })
+
+local function GetPlayerNames()
+    local names = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then table.insert(names, p.Name) end
+    end
+    return names
+end
+
+local TargetDropdown = TabKills:Dropdown({
+    Title = "Seleccionar Objetivo (Target)",
+    Values = GetPlayerNames(),
+    Value = "",
+    Callback = function(selected) State.TargetPlayer = selected end,
+})
+
+TabKills:Button({ Title = "Actualizar Lista de Jugadores", Callback = function()
+    if TargetDropdown and TargetDropdown.Refresh then TargetDropdown:Refresh(GetPlayerNames()) end
+end })
+TabKills:Toggle({ Title = "Activar Target Kill", Value = false, Callback = function(e) State.TargetKill = e end })
+
 TabKills:Button({ Title = "Whitelist: Agregar TODOS mis amigos", Callback = function()
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= player and player:IsFriendsWith(plr.UserId) then State.AutoKillWhitelist[plr.Name] = true end
@@ -459,7 +489,7 @@ TabKills:Button({ Title = "Whitelist: Limpiar Lista", Callback = function() Stat
 TabKills:Toggle({ Title = "Auto Join Brawl", Value = false, Callback = function(e) State.AutoJoinBrawl = e end })
 TabKills:Toggle({ Title = "Auto Win Brawl", Value = false, Callback = function(e) State.AutoBrawlKill = e end })
 
--- 6. JUGADOR / MISC (ESTADÍSTICAS Y RULETA)
+-- 6. JUGADOR / MISC
 local TabMisc = Window:Tab({ Title = "Jugador & Extras", Icon = "user" })
 TabMisc:Slider({ Title = "Velocidad", Value = { Min = 16, Max = 250, Default = 16 }, Callback = function(v) if GetHum() then GetHum().WalkSpeed = v end end })
 TabMisc:Slider({ Title = "Salto", Value = { Min = 50, Max = 300, Default = 50 }, Callback = function(v) if GetHum() then GetHum().UseJumpPower = true; GetHum().JumpPower = v end end })
@@ -521,7 +551,7 @@ player.Idled:Connect(function()
     if State.AntiAFK then VU:CaptureController(); VU:ClickButton2(Vector2.new()) end
 end)
 
--- === AUTO KILL Y RULETA (LÓGICA) ===
+-- === LÓGICA DE AUTO KILL ===
 task.spawn(function()
     while true do
         if State.AutoKill then
@@ -547,6 +577,39 @@ task.spawn(function()
     end
 end)
 
+-- === LÓGICA DE TARGET KILL ===
+task.spawn(function()
+    while true do
+        if State.TargetKill and State.TargetPlayer ~= "" then
+            pcall(function()
+                local target = Players:FindFirstChild(State.TargetPlayer)
+                if target and target.Character then
+                    local char = GetCharacter()
+                    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                    local thrp = target.Character:FindFirstChild("HumanoidRootPart")
+                    local hum = target.Character:FindFirstChildOfClass("Humanoid")
+                    if hrp and thrp and hum and hum.Health > 0 then
+                        hrp.CFrame = thrp.CFrame * CFrame.new(0, 0, 2)
+                        FirePunch()
+                        local bp = player:FindFirstChild("Backpack")
+                        local punch = char:FindFirstChild("Punch") or (bp and bp:FindFirstChild("Punch"))
+                        if punch and punch.Parent == bp then
+                            local myHum = char:FindFirstChildOfClass("Humanoid")
+                            if myHum then myHum:EquipTool(punch) end
+                        end
+                        if punch and punch.Parent == char then
+                            if punch:FindFirstChild("attackTime") then punch.attackTime.Value = 0 end
+                            pcall(function() punch:Activate() end)
+                        end
+                    end
+                end
+            end)
+        end
+        task.wait(0.05)
+    end
+end)
+
+-- === AUTO GIRAR RULETA ===
 task.spawn(function()
     while true do
         if State.AutoSpinWheel then
