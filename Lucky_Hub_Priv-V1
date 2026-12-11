@@ -249,9 +249,7 @@ local function EquipChaosPets(mode)
         if sub:IsA("Folder") then
             for _, pet in ipairs(sub:GetChildren()) do
                 local petName = string.lower(pet.Name)
-                -- Si contiene "chaos" o "caos"
                 if string.find(petName, "chaos") or string.find(petName, "caos") then
-                    -- Filtrar por daño o vida (basado en palabras comunes)
                     local isDamage = string.find(petName, "damage") or string.find(petName, "reaper") or string.find(petName, "beast") or string.find(petName, "dragon")
                     local isHealth = string.find(petName, "health") or string.find(petName, "guardian") or string.find(petName, "golem") or string.find(petName, "titan")
                     
@@ -264,17 +262,13 @@ local function EquipChaosPets(mode)
             end
         end
     end
-    
-    if equippedCount == 0 then
-        print("[Pack Caos] No se encontraron mascotas del Pack del Caos para el modo: " .. mode)
-    end
 end
 
 task.spawn(function()
     while true do
         if State.ChaosDamage then
             EquipChaosPets("damage")
-            task.wait(10) -- Re-equipar cada 10s para mantener
+            task.wait(10)
         elseif State.ChaosHealth then
             EquipChaosPets("health")
             task.wait(10)
@@ -506,7 +500,7 @@ end })
 -- 2. REBIRTHS
 local TabReb = Window:Tab({ Title = "Rebirths", Icon = "refresh-cw" })
 TabReb:Toggle({ Title = "Auto Rebirth Normal (Farm + Renace)", Value = false, Callback = function(e) State.AutoFarmingNormal = e; if e then DoRebirthLoop("AutoFarmingNormal", false) end end })
-TabReb:Toggle({ Title = "Auto Rebirth Packs (Equipa mascotas + Renace)", Value = false, Callback = function(e) State.AutoFarmingRebirth = e; if e then DoRebirthLoop("AutoFarmingRebirth", true) end end })
+TabReb:Toggle({ Title = "Auto Rebirth Packs (Equipa mascotas + Renace)", Value = false, Callback = function(e) State.AutoFarmingRebirth = e; if e then DoRebirthLoop("AutoFarmingRebirth", true) end  end })
 TabReb:Toggle({ Title = "Fast Rebirth (Spam Rápido)", Value = false, Callback = function(e) State.FastRebirth = e; if e then StartFastRebirth() end end })
 
 -- 3. BOSSES
