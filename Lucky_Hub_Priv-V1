@@ -1,5 +1,5 @@
 --==================================================
--- LUCKY HUB PRIV (FUSIÓN DEFINITIVA + TARGET KILL)
+-- LUCKY HUB PRIV (FUSIÓN DEFINITIVA + CAOS PACK)
 -- UI: WindUI | Créditos: Lucky
 --==================================================
 
@@ -44,7 +44,8 @@ local State = {
     AutoSpinWheel = false, AntiAFK = false, LockPosition = false, FastTools = false,
     ZeroDegreesPos = nil, Noclip = false, InfJump = false, ESP = false,
     ModoFarm = "Normal", AutoEquipWeight = false, Speed = 16, Jump = 50,
-    TargetKill = false, TargetPlayer = ""
+    TargetKill = false, TargetPlayer = "",
+    ChaosDamage = false, ChaosHealth = false -- Nuevas variables
 }
 
 -- === CARGAR WINDUI ===
@@ -225,6 +226,55 @@ local function StartAutoEvo()
     end)
 end
 
+-- === AUTO EQUIP PACK DEL CAOS ===
+local CHAOS_DAMAGE_PETS = {"Chaos Dragon", "Chaos Reaper", "Chaos Beast"} -- Ajusta estos nombres a los reales
+local CHAOS_HEALTH_PETS = {"Chaos Guardian", "Chaos Golem", "Chaos Titan"} -- Ajusta estos nombres a los reales
+
+local function EquipSpecificPets(petNames)
+    local folder = player:FindFirstChild("petsFolder")
+    local r = RS:FindFirstChild("rEvents")
+    local eq = r and r:FindFirstChild("equipPetEvent")
+    if not folder or not eq then return end
+    
+    -- Desequipar todo para asegurar
+    for _, sub in ipairs(folder:GetChildren()) do
+        if sub:IsA("Folder") then
+            for _, pet in ipairs(sub:GetChildren()) do
+                pcall(function() eq:FireServer("unequipPet", pet) end)
+            end
+        end
+    end
+    task.wait(0.5)
+
+    -- Equipar las mascotas específicas
+    for _, want in ipairs(petNames) do
+        for _, sub in ipairs(folder:GetChildren()) do
+            if sub:IsA("Folder") then
+                for _, pet in ipairs(sub:GetChildren()) do
+                    if pet.Name == want then
+                        pcall(function() eq:FireServer("equipPet", pet) end)
+                        task.wait(0.1)
+                    end
+                end
+            end
+        end
+    end
+end
+
+task.spawn(function()
+    while true do
+        if State.ChaosDamage then
+            EquipSpecificPets(CHAOS_DAMAGE_PETS)
+            task.wait(5)
+        elseif State.ChaosHealth then
+            EquipSpecificPets(CHAOS_HEALTH_PETS)
+            task.wait(5)
+        else
+            task.wait(1)
+        end
+    end
+end)
+
 -- === BOSSES ===
 local BOSS_DISPLAY = { Boss1 = "Common", Boss2 = "Rare", Boss3 = "Epic", Boss4 = "Legendary", Boss5 = "Mythical", RainbowBoss = "Rainbow" }
 local ChestSeen = setmetatable({}, { __mode = "k" })
@@ -379,13 +429,11 @@ end
 local function DoRebirthLoop(flagKey, usePacks)
     task.spawn(function()
         while State[flagKey] do
-            -- 1. Equipar mascotas si es necesario
             if usePacks then 
                 pcall(function() EquipPetsByName(REBIRTH_PACK_PETS, 12) end) 
                 task.wait(0.5)
             end
             
-            -- 2. Farmear fuerza
             local need = GetRequiredStrength()
             while GetStats().Str < need and State[flagKey] do
                 FireRep(31)
@@ -394,7 +442,6 @@ local function DoRebirthLoop(flagKey, usePacks)
             
             if not State[flagKey] then break end
             
-            -- 3. Renacer (con reintentos)
             local attempts = 0
             local before = GetStats().Reb
             repeat
@@ -448,13 +495,24 @@ for _, boss in ipairs({"Boss1", "Boss2", "Boss3", "Boss4", "Boss5", "RainbowBoss
     TabBoss:Toggle({ Title = "Farmear " .. (BOSS_DISPLAY[boss] or boss), Value = true, Callback = function(e) State.BossSelection[boss] = e end })
 end
 
--- 4. PETS
+-- 4. PETS (CON PACK DEL CAOS)
 local TabPets = Window:Tab({ Title = "Pets (Vender/Evo)", Icon = "paw-print" })
 TabPets:Dropdown({ Title = "Mascota a Vender", Values = {"Spore Beast","Rift Hydra","Phase Mantis","Nebula Moth","Lunar Slug","UFO Axolotl"}, Callback = function(o) State.AutoSell.SelectedPets[o] = true end })
 TabPets:Toggle({ Title = "Mantener 1 por tipo (Vender)", Value = false, Callback = function(e) State.AutoSell.KeepOnePerType = e end })
 TabPets:Toggle({ Title = "AUTO SELL", Value = false, Callback = function(e) if e then StartAutoSell() else State.AutoSell.Enabled = false end end })
 TabPets:Dropdown({ Title = "Mascota a Evolucionar", Values = {"Spore Beast","Rift Hydra","Phase Mantis","Nebula Moth"}, Callback = function(o) State.AutoEvo.SelectedPets[o] = true end })
 TabPets:Toggle({ Title = "AUTO EVO", Value = false, Callback = function(e) if e then StartAutoEvo() else State.AutoEvo.Enabled = false end end })
+
+-- NUEVO: PACK DEL CAOS
+TabPets:Label({ Title = "Pack del Caos (Auto Equip)" })
+TabPets:Toggle({ Title = "Equipar Mascotas de DAÑO (Caos)", Value = false, Callback = function(e)
+    State.ChaosDamage = e
+    if e then State.ChaosHealth = false end
+end })
+TabPets:Toggle({ Title = "Equipar Mascotas de VIDA (Caos)", Value = false, Callback = function(e)
+    State.ChaosHealth = e
+    if e then State.ChaosDamage = false end
+end })
 
 -- 5. COMBATE / KILLS
 local TabKills = Window:Tab({ Title = "Kills & Brawl", Icon = "skull" })
