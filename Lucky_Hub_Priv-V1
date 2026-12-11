@@ -1,5 +1,5 @@
 --==================================================
--- LUCKY HUB PRIV (FUSIÓN DEFINITIVA COMPLETA)
+-- LUCKY HUB PRIV (FUSIÓN DEFINITIVA CORREGIDA)
 -- UI: WindUI | Créditos: Lucky
 --==================================================
 
@@ -95,6 +95,10 @@ end
 local function FireRep(n)
     local ev = player:FindFirstChild("muscleEvent")
     if ev then for _ = 1, n or 1 do pcall(function() ev:FireServer("rep") end) end end
+end
+local function UnequipAllTools()
+    local hum = GetHum()
+    if hum then hum:UnequipTools() end
 end
 
 -- === SISTEMA DE AUTO REP ===
@@ -226,7 +230,7 @@ local function StartAutoEvo()
     end)
 end
 
--- === AUTO EQUIP PACK DEL CAOS (INTELIGENTE) ===
+-- === AUTO EQUIP PACK DEL CAOS ===
 local function EquipChaosPets(mode)
     local folder = player:FindFirstChild("petsFolder")
     local r = RS:FindFirstChild("rEvents")
@@ -242,7 +246,6 @@ local function EquipChaosPets(mode)
     end
     task.wait(0.5)
 
-    local equippedCount = 0
     for _, sub in ipairs(folder:GetChildren()) do
         if sub:IsA("Folder") then
             for _, pet in ipairs(sub:GetChildren()) do
@@ -253,7 +256,6 @@ local function EquipChaosPets(mode)
                     
                     if (mode == "damage" and isDamage) or (mode == "health" and isHealth) then
                         pcall(function() eq:FireServer("equipPet", pet) end)
-                        equippedCount = equippedCount + 1
                         task.wait(0.1)
                     end
                 end
@@ -405,7 +407,7 @@ local function StartBossFarm()
     end)
 end
 
--- === REBIRTH ===
+-- === REBIRTH (CORREGIDO SIN PESAS) ===
 local REBIRTH_PACK_PETS = {"Swift Samurai","Omega Overlord","Mythic Boss Pet","Legendary Boss Pet","Rainbow Boss Pet","Zeus Spark","Epic Boss Pet"}
 local function EquipPetsByName(names, count)
     local folder = player:FindFirstChild("petsFolder")
@@ -444,6 +446,9 @@ local function DoRebirthLoop(flagKey, usePacks)
             
             if not State[flagKey] then break end
             
+            UnequipAllTools()
+            task.wait(0.5)
+            
             local attempts = 0
             local before = GetStats().Reb
             repeat
@@ -457,10 +462,11 @@ local function DoRebirthLoop(flagKey, usePacks)
     end)
 end
 
--- === FAST REBIRTH ===
+-- === FAST REBIRTH (CORREGIDO SIN PESAS) ===
 local function StartFastRebirth()
     task.spawn(function()
         while State.FastRebirth do
+            UnequipAllTools()
             pcall(function() RS.rEvents.rebirthRemote:InvokeServer("rebirthRequest") end)
             task.wait(0.05)
         end
@@ -483,11 +489,16 @@ TabFarm:Toggle({ Title = "Auto Rep Farm", Value = false, Callback = function(e) 
 TabFarm:Toggle({ Title = "Auto Equipar Pesa", Value = false, Callback = function(e)
     task.spawn(function()
         while e do
-            local bp = player:FindFirstChild("Backpack")
-            local char = GetCharacter()
-            if bp and char then
-                for _, t in ipairs(bp:GetChildren()) do
-                    if t:IsA("Tool") and string.find(string.lower(t.Name), "weight") then t.Parent = char end
+            if not State.FastRebirth and not State.AutoFarmingNormal and not State.AutoFarmingRebirth then
+                local bp = player:FindFirstChild("Backpack")
+                local char = GetCharacter()
+                if bp and char then
+                    for _, t in ipairs(bp:GetChildren()) do
+                        if t:IsA("Tool") and string.find(string.lower(t.Name), "weight") then 
+                            local hum = char:FindFirstChildOfClass("Humanoid")
+                            if hum then hum:EquipTool(t) end
+                        end
+                    end
                 end
             end
             task.wait(1)
@@ -634,26 +645,31 @@ task.spawn(function()
             pcall(function()
                 local char = GetCharacter()
                 local hrp = char and char:FindFirstChild("HumanoidRootPart")
-                if not hrp then return end
-
-                for _, plr in ipairs(Players:GetPlayers()) do
-                    if plr ~= player and not State.AutoKillWhitelist[plr.Name] and plr.Character then
-                        local thrp = plr.Character:FindFirstChild("HumanoidRootPart")
-                        local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-                        if thrp and hum and hum.Health > 0 then
-                            hrp.CFrame = thrp.CFrame * CFrame.new(0, 0, 2.5)
-                            
-                            local bp = player:FindFirstChild("Backpack")
-                            local punch = char:FindFirstChild("Punch") or (bp and bp:FindFirstChild("Punch"))
-                            local myHum = char:FindFirstChildOfClass("Humanoid")
-                            if punch and punch.Parent == bp and myHum then myHum:EquipTool(punch) end
-                            
-                            FirePunch()
-                            if punch and punch.Parent == char then
-                                if punch:FindFirstChild("attackTime") then punch.attackTime.Value = 0 end
-                                pcall(function() punch:Activate() end)
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                
+                if hrp and hum and hum.Health > 0 then
+                    for _, plr in ipairs(Players:GetPlayers()) do
+                        if plr ~= player and not State.AutoKillWhitelist[plr.Name] then
+                            local targetChar = plr.Character
+                            if targetChar then
+                                local thrp = targetChar:FindFirstChild("HumanoidRootPart")
+                                local thum = targetChar:FindFirstChildOfClass("Humanoid")
+                                
+                                if thrp and thum and thum.Health > 0 then
+                                    hrp.CFrame = thrp.CFrame * CFrame.new(0, 0, 2.5)
+                                    
+                                    local bp = player:FindFirstChild("Backpack")
+                                    local punch = char:FindFirstChild("Punch") or (bp and bp:FindFirstChild("Punch"))
+                                    if punch and punch.Parent == bp then hum:EquipTool(punch) end
+                                    
+                                    FirePunch()
+                                    if punch and punch.Parent == char then
+                                        if punch:FindFirstChild("attackTime") then punch.attackTime.Value = 0 end
+                                        pcall(function() punch:Activate() end)
+                                    end
+                                    break
+                                end
                             end
-                            break
                         end
                     end
                 end
@@ -673,16 +689,18 @@ task.spawn(function()
 
                 local char = GetCharacter()
                 local hrp = char and char:FindFirstChild("HumanoidRootPart")
-                local thrp = target.Character:FindFirstChild("HumanoidRootPart")
-                local hum = target.Character:FindFirstChildOfClass("Humanoid")
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                
+                local targetChar = target.Character
+                local thrp = targetChar:FindFirstChild("HumanoidRootPart")
+                local thum = targetChar:FindFirstChildOfClass("Humanoid")
 
-                if hrp and thrp and hum and hum.Health > 0 then
+                if hrp and hum and hum.Health > 0 and thrp and thum and thum.Health > 0 then
                     hrp.CFrame = thrp.CFrame * CFrame.new(0, 0, 2.5)
                     
                     local bp = player:FindFirstChild("Backpack")
                     local punch = char:FindFirstChild("Punch") or (bp and bp:FindFirstChild("Punch"))
-                    local myHum = char:FindFirstChildOfClass("Humanoid")
-                    if punch and punch.Parent == bp and myHum then myHum:EquipTool(punch) end
+                    if punch and punch.Parent == bp then hum:EquipTool(punch) end
                     
                     FirePunch()
                     if punch and punch.Parent == char then
